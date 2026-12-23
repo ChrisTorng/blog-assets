@@ -1,26 +1,13 @@
 # blog-assets
 
-文章原圖與本機預先產生的 responsive image variants 存放在這個 repo，正式網址是 <https://assets.christorng.idv.tw>。
+Original article images and generated responsive variants for the blog. Public base URL: https://assets.christorng.idv.tw.
 
-## 安裝與建置
-
-```powershell
+```sh
 npm install
 npm run build
-```
-
-建置腳本會：
-
-1. 讀取 `images/` 下的 JPG、PNG 與 WebP 原圖。
-2. 將 AVIF/JPEG variants 寫入 `responsive/`。
-3. 更新 sibling `christorng.github.io/data/responsive-images.json` manifest。
-
-兩個 repo 的輸出都應一起 commit。若網站 repo 不在預設 sibling 路徑，可設定 `BLOG_REPO` 環境變數，或傳入 `--website-root=<path>`。
-
-## 啟動本機伺服器
-
-```powershell
 npm start
 ```
 
-網站開發環境會讓 `<picture>` 直接使用 `http://localhost:3002`，也會將 `/blog-assets/*` rewrite 到這個伺服器。伺服器固定使用 port `3002`、只監聽本機，並停用快取。
+Build reads JPG, PNG and WebP under `images/`, writes AVIF/JPEG variants to `responsive/` and updates the website's `data/responsive-images.json` manifest. Commit both repositories' related outputs together. Set `BLOG_REPO` or pass `--website-root=<path>` if the website repository is not adjacent.
+
+The local server runs at http://localhost:3002/ with cache disabled and loopback-only access. Original URLs remain available.
