@@ -1,13 +1,9 @@
 # blog-assets
 
-Original article images and generated responsive variants for the blog. Public base URL: https://assets.christorng.idv.tw.
+Original blog image sources. Public base URL: https://assets.christorng.idv.tw.
 
-```sh
-npm install
-npm run build
-npm start
-```
-
-Build reads JPG, PNG and WebP under `images/`, writes AVIF/JPEG variants to `responsive/` and updates the website's `data/responsive-images.json` manifest. Commit both repositories' related outputs together. Set `BLOG_REPO` or pass `--website-root=<path>` if the website repository is not adjacent.
-
-The local server runs at http://localhost:3002/ with cache disabled and loopback-only access. Original URLs remain available.
+- Upload original JPG, PNG, WebP or other source images to `images/`. Use the original path in article Markdown, e.g. `![Caption](/blog-assets/images/2026/example.png)`.
+- Do not commit generated images or the responsive manifest. GitHub Actions builds the AVIF and JPEG renditions and publishes them, originals, and branding with GitHub Pages. Existing `/images/` and `/responsive/` URLs stay stable.
+- `npm ci`, then `npm run build` generates ignored `responsive/` and `responsive-images.json`. `npm start` starts the loopback-only server on port 3002.
+- The public manifest at `/responsive-images.json` describes actual image dimensions and available sizes. Production web pages use it for responsive images. Links to an original image are preserved.
+- Project preview images belong in their individual public repositories and are linked directly, not copied here.

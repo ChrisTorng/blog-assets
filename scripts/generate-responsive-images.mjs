@@ -1,4 +1,4 @@
-import { mkdir, readdir, rename, rm, writeFile } from "fs/promises";
+import { mkdir, readFile, readdir, rename, rm, writeFile } from "fs/promises";
 import path from "path";
 import sharp from "sharp";
 
@@ -12,15 +12,8 @@ const assetRoot = process.cwd();
 const sourceRoot = path.join(assetRoot, "images");
 const outputRoot = path.join(assetRoot, "responsive");
 const temporaryOutputRoot = path.join(assetRoot, ".responsive-build");
-const websiteArg = process.argv.find((arg) =>
-  arg.startsWith("--website-root="),
-);
-const websiteRoot = path.resolve(
-  websiteArg?.slice("--website-root=".length) ||
-    process.env.BLOG_REPO ||
-    path.join(assetRoot, "..", "christorng.github.io"),
-);
-const manifestPath = path.join(websiteRoot, "data", "responsive-images.json");
+const manifestPath = path.join(assetRoot, "responsive-images.json");
+const outputNames = new Map();
 const concurrency = Math.max(
   1,
   Number.parseInt(process.env.IMAGE_BUILD_CONCURRENCY || "4", 10),
@@ -58,8 +51,8 @@ async function collectImageFiles(directory) {
   return files;
 }
 
-async function resizeImage(sourcePath, width, format) {
-  const image = sharp(sourcePath)
+async function resizeImage(sourceBuffer, width, format) {
+  const image = sharp(sourceBuffer)
     .rotate()
     .resize({ width, withoutEnlargement: true });
 
@@ -71,32 +64,28 @@ async function resizeImage(sourcePath, width, format) {
     .toBuffer();
 }
 
-async function generateVariant(sourceMetadata, sourcePath, width, format) {
+async function generateVariant(sourceMetadata, sourcePath, sourceBuffer, width, format) {
   const sourceRelative = path.relative(sourceRoot, sourcePath);
   const sourceDirectory = path.dirname(sourceRelative);
-  const sourceBaseName = path.basename(
-    sourceRelative,
-    path.extname(sourceRelative),
-  );
+  const sourceBaseName = outputNames.get(sourcePath);
   const outputRelative = path.join(
     sourceDirectory,
     `${sourceBaseName}-${width}w${format.extension}`,
   );
   const outputPath = path.join(temporaryOutputRoot, outputRelative);
-  const height = Math.max(
-    1,
-    Math.round((sourceMetadata.height * width) / sourceMetadata.width),
-  );
-  const resized = await resizeImage(sourcePath, width, format.key);
+  const resized = await resizeImage(sourceBuffer, width, format.key);
+  const dimensions = await sharp(resized).metadata();
+  const height = dimensions.height;
 
   await mkdir(path.dirname(outputPath), { recursive: true });
   await writeFile(outputPath, resized);
 
-  return { src: responsiveUrl(outputRelative), width, height };
+  return { src: responsiveUrl(outputRelative), width: dimensions.width, height, bytes: resized.length };
 }
 
 async function generateImageEntry(sourcePath) {
-  const sourceMetadata = await sharp(sourcePath).metadata();
+  const sourceBuffer = await readFile(sourcePath);
+  const sourceMetadata = await sharp(sourceBuffer).metadata();
   if (!sourceMetadata.width || !sourceMetadata.height) {
     throw new Error(
       `Unable to read dimensions: ${path.relative(assetRoot, sourcePath)}`,
@@ -104,7 +93,11 @@ async function generateImageEntry(sourcePath) {
   }
 
   const sourceRelative = path.relative(sourceRoot, sourcePath);
-  const widths = imageWidths.filter((width) => width < sourceMetadata.width);
+  const dims = sourceMetadata.autoOrient ?? sourceMetadata;
+  sourceMetadata.width = dims.width;
+  sourceMetadata.height = dims.height;
+  const maxWidth = Math.min(sourceMetadata.width, imageWidths.at(-1));
+  const widths = [...new Set([...imageWidths.filter((width) => width < maxWidth), maxWidth])];
   const formats = Object.fromEntries(
     outputFormats.map((format) => [format.key, []]),
   );
@@ -112,7 +105,7 @@ async function generateImageEntry(sourcePath) {
   for (const width of widths) {
     const variants = await Promise.all(
       outputFormats.map((format) =>
-        generateVariant(sourceMetadata, sourcePath, width, format),
+        generateVariant(sourceMetadata, sourcePath, sourceBuffer, width, format),
       ),
     );
     variants.forEach((variant, index) =>
@@ -132,7 +125,7 @@ async function generateImageEntry(sourcePath) {
       width: sourceMetadata.width,
       height: sourceMetadata.height,
       formats,
-      fallback: formats.jpeg[Math.max(0, formats.jpeg.length - 2)],
+      fallback: formats.jpeg.find(v => v.width >= 768) ?? formats.jpeg.at(-1),
     },
     variantCount: widths.length * outputFormats.length,
   };
@@ -162,6 +155,19 @@ async function main() {
   if (files.length === 0)
     throw new Error(`No source images found in ${sourceRoot}`);
 
+  // Preserve established paths; a second file with the same stem gets an
+  // extension-qualified stem so the two images cannot overwrite each other.
+  const names = new Set();
+  for (const file of files) {
+    const stem = path.basename(file, path.extname(file));
+    const dir = path.relative(sourceRoot, path.dirname(file));
+    let name = stem;
+    let n = 0;
+    while (names.has(path.join(dir, name).toLowerCase()))
+      name = stem + "-" + path.extname(file).slice(1).toLowerCase() + (n++ ? "-" + n : "");
+    names.add(path.join(dir, name).toLowerCase());
+    outputNames.set(file, name);
+  }
   await rm(temporaryOutputRoot, { recursive: true, force: true });
   await mkdir(temporaryOutputRoot, { recursive: true });
 

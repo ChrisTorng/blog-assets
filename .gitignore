@@ -1,2 +1,5 @@
 node_modules/
 .responsive-build/
+responsive/
+responsive-images.json
+.pages/
