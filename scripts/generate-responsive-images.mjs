@@ -124,6 +124,9 @@ async function generateImageEntry(sourcePath) {
     entry: {
       width: sourceMetadata.width,
       height: sourceMetadata.height,
+      bytes: sourceBuffer.length,
+      hasAlpha: Boolean(sourceMetadata.hasAlpha),
+      animated: (sourceMetadata.pages ?? 1) > 1,
       formats,
       fallback: formats.jpeg.find(v => v.width >= 768) ?? formats.jpeg.at(-1),
     },
