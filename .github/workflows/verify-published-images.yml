@@ -1,0 +1,35 @@
+name: Verify published images
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/verify-published-images.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Inspect the actual Pages response
+        run: |
+          set -eu
+          origin=https://assets.christorng.idv.tw
+          curl -fsS --max-time 20 "$origin/responsive-images.json?verify=$GITHUB_SHA" -o /tmp/manifest.json
+          python3 - <<'PY' >/tmp/urls
+          import json
+          m=json.load(open('/tmp/manifest.json'))
+          print('/images/2023/2023-10-27-openai-gpt-3-01.png')
+          print('/responsive/2023/2023-10-27-openai-gpt-3-01-320w.avif')
+          print('/responsive/2023/2023-10-27-openai-gpt-3-01-320w.jpg')
+          for key in list(m)[:3]:
+              for fmt in ['avif','jpeg']:
+                  v=m[key]['formats'][fmt][0]
+                  print(v['src'].removeprefix('/blog-assets'))
+          PY
+          while IFS= read -r path; do
+            for suffix in '' "?verify=$GITHUB_SHA"; do
+              echo "$path$suffix"
+              curl -sS --max-time 20 -o /dev/null -D - "$origin$path$suffix" | grep -Ei '^(HTTP/|content-type:|content-length:|cf-cache-status:|age:|server:|location:|x-github-request-id:)'
+            done
+          done </tmp/urls
