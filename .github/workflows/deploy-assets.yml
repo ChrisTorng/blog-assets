@@ -5,7 +5,6 @@ on:
     paths:
       - 'images/**'
       - 'branding/**'
-      - 'responsive/**'
       - 'scripts/**'
       - 'package*.json'
       - 'CNAME'
@@ -47,3 +46,27 @@ jobs:
       - name: Deploy image assets
         id: deployment
         uses: actions/deploy-pages@v4
+      - name: Verify published index and one actual optimized image
+        env:
+          REVISION: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import json, os, time, urllib.request
+          origin = 'https://assets.christorng.idv.tw'
+          for attempt in range(6):
+              try:
+                  with urllib.request.urlopen(origin+'/responsive-images.json?revision='+os.environ['REVISION'], timeout=15) as response:
+                      manifest = json.load(response)
+                  assert manifest and all(e.get('bytes',0)>0 and isinstance(e.get('hasAlpha'),bool) for e in manifest.values())
+                  entry = next(e for e in manifest.values() if e['formats']['avif'])
+                  src = entry['formats']['avif'][0]['src']
+                  assert src.startswith('/blog-assets/responsive/')
+                  with urllib.request.urlopen(origin+src.removeprefix('/blog-assets'), timeout=15) as response:
+                      assert response.status == 200 and response.headers.get_content_type().startswith('image/')
+                      assert response.read(16)
+                  print('Published responsive images verified:', len(manifest))
+                  break
+              except Exception:
+                  if attempt == 5: raise
+                  time.sleep(5)
+          PY
